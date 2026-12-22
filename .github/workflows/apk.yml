@@ -8,7 +8,7 @@ permissions:
   contents: write
 concurrency: { group: apk, cancel-in-progress: false }
 env:
-  VNAME: 0.1.0
+  VNAME: 0.2.0
 jobs:
   apk:
     runs-on: ubuntu-latest

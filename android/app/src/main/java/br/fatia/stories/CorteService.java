@@ -94,11 +94,12 @@ public final class CorteService extends Service {
       total = fila.size();
       Dados.mudar(c, id, x -> x.remove("erro"));
       andou.run();
-      Uri origem = Uri.parse(t.getString("uri"));
-      double porUs = t.optLong("bytes") / (t.getLong("durMs") * 1000.0);
+      JSONArray fontes = t.getJSONArray("fontes");
       long anterior = 0;
       for (JSONObject o : fila) {
         int n = o.getInt("n"); long ini = o.getLong("ini"), fim = o.getLong("fim");
+        JSONObject fonte = fontes.getJSONObject(o.getInt("f"));
+        double porUs = fonte.optLong("bytes") / (fonte.getLong("durMs") * 1000.0);
         if (Dados.livre() < (long) (porUs * (fim - ini) * 1.1) + (100L << 20))
           throw new Cortador.Falha("Acabou o espaço livre no celular. Libere espaço e toque em continuar.");
         // Uma parte por segundo no mínimo: a galeria ordena por data em segundos.
@@ -110,7 +111,7 @@ public final class CorteService extends Service {
         int quadros;
         try (ParcelFileDescriptor d = c.getContentResolver().openFileDescriptor(atual, "rw")) {
           if (d == null) throw new IOException("Sem acesso ao arquivo da parte.");
-          quadros = Cortador.copiar(c, origem, ini, fim, n == p.length(), d.getFileDescriptor(), f -> {
+          quadros = Cortador.copiar(c, Uri.parse(fonte.getString("uri")), ini, fim, o.getInt("modo"), d.getFileDescriptor(), f -> {
             if (cancelar) throw new Cortador.Cancelado();
             fracao = f;
             long ag = SystemClock.elapsedRealtime();

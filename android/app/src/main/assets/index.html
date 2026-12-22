@@ -59,6 +59,15 @@ input[type=range]{flex:1;height:44px;accent-color:var(--ac);min-width:0}
 .trab{display:flex;align-items:center;gap:14px;width:100%;text-align:left}
 .trab>span{flex:1;min-width:0}.trab b{display:block;font-weight:650;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .trab svg{width:20px;height:20px;color:var(--mut)}
+.fonte{display:grid;grid-template-columns:46px 1fr auto;gap:12px;align-items:center;padding:10px 0;border-top:1px solid var(--line)}
+.fonte:first-of-type{border:0}.fonte>div{min-width:0}
+.fonte .mi{padding:0;width:46px;height:62px;border-radius:10px;overflow:hidden;background:#05060a}.fonte .mi img{width:100%;height:100%;object-fit:cover}
+.fonte b{display:block;font-weight:650;font-size:.95rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.fonte nav{display:flex}.q{width:44px;height:48px;display:grid;place-items:center;border-radius:14px}.q svg{width:21px;height:21px}.q[disabled]{opacity:.25}
+.sw{padding:0;margin-top:8px;display:flex;align-items:center;gap:14px;min-height:52px;width:100%;text-align:left}.sw>span{flex:1}
+.sw i{width:52px;height:31px;border-radius:16px;background:#ffffff26;position:relative;flex:none;transition:.15s}.sw i:after{content:"";position:absolute;left:3px;top:3px;width:25px;height:25px;border-radius:50%;background:#fff;transition:.15s}
+.sw[aria-checked=true] i{background:var(--ac)}.sw[aria-checked=true] i:after{transform:translateX(21px)}
+.nud{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 .av{border-radius:16px;padding:13px 16px;margin:0 0 14px;background:#ff8f8f1a;border:1px solid #ff8f8f40}
 .av.n{background:#ffb08f17;border-color:#ffb08f40}
 .av .b{margin-top:10px;min-height:46px}
@@ -76,9 +85,10 @@ details summary{padding:14px 0;min-height:48px;color:var(--mut)}
 <div id="app"><header id="h"></header><main id="m"></main><footer id="f"></footer></div>
 <div id="toast" role="status"></div><div id="fundo"><div id="folha" role="dialog" aria-modal="true"></div></div>
 <script>
-const HIST=[["0.1.0","Primeira versão de teste: escolher, cortar sem recomprimir, postar em lotes de 10, apagar as partes e atualizar pelo GitHub."]];
-const I={eng:'<svg viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></svg>',vol:'<svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg>',vid:'<svg viewBox="0 0 24 24"><rect x="3" y="5" width="13" height="14" rx="3"/><path d="M16 10l5-3v10l-5-3"/></svg>',cabo:'<svg viewBox="0 0 24 24"><path d="M9 3v5M15 3v5M7 8h10v4a5 5 0 01-10 0zM12 17v4"/></svg>',cor:'<svg viewBox="0 0 24 24"><path d="M12 3v18M6 7l-3 5 3 5M18 7l3 5-3 5"/></svg>',ir:'<svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg>'};
+const HIST=[["0.2.0","Novo: corta na pausa da fala, aceita vários vídeos em uma sequência só e deixa aparar o começo e o fim."],["0.1.0","Primeira versão de teste: escolher, cortar sem recomprimir, postar em lotes de 10, apagar as partes e atualizar pelo GitHub."]];
+const I={eng:'<svg viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></svg>',vol:'<svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg>',vid:'<svg viewBox="0 0 24 24"><rect x="3" y="5" width="13" height="14" rx="3"/><path d="M16 10l5-3v10l-5-3"/></svg>',cabo:'<svg viewBox="0 0 24 24"><path d="M9 3v5M15 3v5M7 8h10v4a5 5 0 01-10 0zM12 17v4"/></svg>',cor:'<svg viewBox="0 0 24 24"><path d="M12 3v18M6 7l-3 5 3 5M18 7l3 5-3 5"/></svg>',cima:'<svg viewBox="0 0 24 24"><path d="M12 19V5M6 11l6-6 6 6"/></svg>',fora:'<svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg>',tes:'<svg viewBox="0 0 24 24"><path d="M8 4v16M16 4v16M8 6H4M8 18H4M16 6h4M16 18h4"/></svg>',ir:'<svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg>'};
 const $=q=>document.querySelector(q),esc=s=>String(s??"").replace(/[&<>"']/g,c=>"&#"+c.charCodeAt(0)+";");
+const curto=n=>{n=n.replace(/\.[^.]+$/,"");return n.length>15?"…"+n.slice(-11):n};
 const mmss=ms=>{const s=Math.round(ms/1000),h=Math.floor(s/3600),m=Math.floor(s%3600/60),z=n=>String(n).padStart(2,"0");return h?h+":"+z(m)+":"+z(s%60):m+":"+z(s%60)};
 const tam=b=>b>=1e9?(b/1e9).toFixed(1).replace(".",",")+" GB":Math.max(1,Math.round(b/1e6))+" MB";
 const seg=us=>(us/1e6).toFixed(1).replace(".",",")+" s",pl=n=>n==1?"1 parte":n+" partes";
@@ -98,22 +108,24 @@ inicio(){topo("Fatia Stories");
  const l=E.trabalhos;
  $("#m").innerHTML=(E.nova?`<div class="av n">Versão ${esc(E.nova)} pronta.<button class="b s" data-a="atualizar">Atualizar agora</button></div>`:"")+
  `<div class="heroi">${tira(5,k=>'class="on"')}<p>Seu vídeo em partes de até ${E.cfg.limite} segundos, com a qualidade da gravação.</p></div>
- <div class="ac"><button class="b p" data-a="galeria" ${lendo?"disabled":""}>${I.vid}${lendo?"Lendo o vídeo…":"Escolher vídeo"}</button>
+ <div class="ac"><button class="b p" data-a="galeria" ${lendo?"disabled":""}>${I.vid}${lendo?"Lendo…":"Escolher vídeos"}</button>
  <button class="b s" data-a="cabo" ${lendo?"disabled":""}>${I.cabo}Abrir do Osmo ou cartão</button></div>`+
  (l.length?`<h2>Últimos vídeos</h2>`+l.map(t=>`<div class="cx" style="padding:14px 16px"><button class="trab" data-a="abrir" data-id="${t.id}"><span><b>${esc(t.nome)}</b><small class="t f">${mmss(t.durMs)} · ${resumo(t)}</small></span>${I.ir}</button></div>`).join(""):"");
  $("#f").innerHTML=""},
-cortar(){topo("Cortar",1);const p=plano,n=p.partes.length,nl=Math.ceil(n/10),l1=p.partes.filter(x=>x.lote==1),b1=l1.reduce((s,x)=>s+(x.fim-x.ini)/1000,0)/p.durMs*p.bytes,ff=2e8,cabe=p.livre>p.bytes*1.1+ff,cabe1=p.livre>b1*1.1+ff,hor=p.info.l>p.info.a;
- $("#m").innerHTML=`<button class="capa" style="width:100%" data-a="ver" aria-label="Assistir ao vídeo original">${img(p.uri)||"Vídeo escolhido"}</button>
- <div class="cx gap"><div class="num">${pl(n)}</div><div class="t">${mmss(p.durMs)} no total${nl>1?` · ${nl} lotes para postar`:""}</div>${tira(n)}
- <label for="r" class="f t">Duração máxima de cada parte</label><div class="reg"><input id="r" type="range" min="15" max="59" value="${p.limite}"><output>${p.limite} s</output></div></div>
+cortar(){topo("Cortar",1);const p=plano,F=p.fontes,um=F.length==1,n=p.partes.length,nl=Math.ceil(n/10),l1=p.partes.filter(x=>x.lote==1),b1=l1.reduce((s,x)=>s+(x.fim-x.ini)/1000/F[x.f].durMs*F[x.f].bytes,0),ff=2e8,cabe=p.livre>p.bytes*1.1+ff,cabe1=p.livre>b1*1.1+ff,hor=F.some(f=>f.info.l>f.info.a),ja=um&&n==1&&!F[0].ini&&!F[0].fim,mei=n-F.length;
+ const apa=f=>f.ini||f.fim?` · aparado`:"";
+ $("#m").innerHTML=(um?`<button class="capa" data-a="ver" data-k="0" aria-label="Assistir ao vídeo original">${img(F[0].uri)||"Vídeo escolhido"}</button><button class="b s gap" data-a="aparar" data-k="0">${I.tes}Aparar começo e fim${F[0].ini||F[0].fim?" ("+mmss(p.durMs)+")":""}</button>`:
+ `<div class="cx" style="padding:8px 8px 8px 16px"><p class="f t" style="padding:8px 0">Os Stories vão sair nesta ordem.</p>${F.map((f,k)=>`<div class="fonte"><button class="mi" data-a="ver" data-k="${k}" aria-label="Assistir">${img(f.uri)}</button><div><b>${k+1}. ${esc(curto(f.nome))}</b><small class="t f">${mmss((f.fim?f.fim/1000:f.durMs)-f.ini/1000)} · ${pl(p.partes.filter(x=>x.f==k).length)}${apa(f)}</small></div><nav><button class="q" data-a="aparar" data-k="${k}" aria-label="Aparar">${I.tes}</button><button class="q" data-a="sobe" data-k="${k}" aria-label="Subir" ${k?"":"disabled"}>${I.cima}</button><button class="q" data-a="tira" data-k="${k}" aria-label="Tirar">${I.fora}</button></nav></div>`).join("")}</div>`)+
+ `<div class="cx gap"><div class="num">${pl(n)}</div><div class="t">${mmss(p.durMs)} no total${nl>1?` · ${nl} lotes para postar`:""}</div>${tira(n)}
+ <label for="r" class="f t">Duração máxima de cada parte</label><div class="reg"><input id="r" type="range" min="15" max="59" value="${p.limite}"><output>${p.limite} s</output></div>${chave(p.pausa)}${p.pausa&&mei>0?`<p class="f t">${p.naPausa==mei?(mei==1?"O corte cai em uma pausa.":`Os ${mei} cortes caem em pausas.`):p.naPausa?`${p.naPausa} de ${mei} cortes caem em pausas. Nos outros não achei pausa clara.`:"Não achei pausas claras. O corte será pelo tempo."}</p>`:""}</div>
  ${hor?`<div class="av n gap">Vídeo deitado: o Story vai ter faixas em cima e embaixo.</div>`:""}
- ${n==1?`<div class="av n gap">Este vídeo já cabe em um Story. Não precisa cortar: poste direto pelo Instagram.</div>`:""}
+ ${ja?`<div class="av n gap">Este vídeo já cabe em um Story. Não precisa cortar: poste direto pelo Instagram.</div>`:""}
  <div class="cx gap f"><div class="lin"><span class="t">Espaço necessário</span><span>${tam(p.bytes)}</span></div><div class="lin"><span class="t">Livre no celular</span><span class="${cabe?"":"perigo"}">${tam(p.livre)}</span></div></div>
- <details class="f"><summary>Detalhes do vídeo</summary>${det(p)}</details>`;
- $("#f").innerHTML=n==1?`<button class="b p" data-a="insta">Abrir Instagram</button>`:cabe?`<button class="b p" data-a="cortar" data-l="0">${I.cor}Cortar em ${n} partes</button>`:cabe1&&nl>1?`<p class="f t">Não cabe tudo de uma vez. Corte, poste e apague um lote por vez.</p><button class="b p" data-a="cortar" data-l="1">${I.cor}Cortar o lote 1</button>`:`<p class="perigo">Falta espaço no celular. Libere pelo menos ${tam((nl>1?b1:p.bytes)*1.1+ff-p.livre)} e escolha o vídeo de novo.</p>`;
- const r=$("#r");r.oninput=()=>r.nextElementSibling.value=r.value+" s";r.onchange=()=>{E.cfg.limite=+r.value;App.salvarCfg(JSON.stringify(E.cfg));App.replanejar(+r.value)}},
+ <details class="f"><summary>Detalhes ${um?"do vídeo":"dos vídeos"}</summary>${det(p)}</details>`;
+ $("#f").innerHTML=ja?`<button class="b p" data-a="insta">Abrir Instagram</button>`:cabe?`<button class="b p" data-a="cortar" data-l="0">${I.cor}${n==1?"Salvar o trecho":`Cortar em ${n} partes`}</button>`:cabe1&&nl>1?`<p class="f t">Não cabe tudo de uma vez. Corte, poste e apague um lote por vez.</p><button class="b p" data-a="cortar" data-l="1">${I.cor}Cortar o lote 1</button>`:`<p class="perigo">Falta espaço no celular. Libere pelo menos ${tam((nl>1?b1:p.bytes)*1.1+ff-p.livre)} e escolha o vídeo de novo.</p>`;
+ const r=$("#r");r.oninput=()=>r.nextElementSibling.value=r.value+" s";r.onchange=()=>{E.cfg.limite=+r.value;salva();refaz()}},
 cortando(){topo("Cortando");$("#h .ic").remove();const c=E.corte,t=trab(c.id);
- $("#m").innerHTML=`<div class="heroi"><div id="tc"></div><p id="tp"></p></div><p class="t">Pode apagar a tela ou usar outro app: o corte continua. ${t&&/^content:\/\/(media|com\.android\.providers\.media)/.test(t.uri)?"":"Não solte o cabo do Osmo ou do cartão."}</p>`;
+ $("#m").innerHTML=`<div class="heroi"><div id="tc"></div><p id="tp"></p></div><p class="t">Pode apagar a tela ou usar outro app: o corte continua. ${t&&t.fontes.every(f=>/^content:\/\/(media|com\.android\.providers\.media)/.test(f.uri))?"":"Não solte o cabo do Osmo ou do cartão."}</p>`;
  $("#f").innerHTML=`<button class="b s" data-a="cancelar">Cancelar</button>`;prog()},
 pronto(){const t=trab(aberto);if(!t)return ir("inicio");topo("Partes",1);const L=lotes(t),va=L.length>1;
  $("#m").innerHTML=(t.erro?`<div class="av">${esc(t.erro)}</div>`:"")+`<p class="t" style="margin:0 0 14px">${esc(t.nome)} · ${mmss(t.durMs)}</p>`+L.map(({n,ps})=>{const a=conta(ps,"pronta"),b=conta(ps,"pendente"),d=ps[0].n,e=ps.at(-1).n,fx=d==e?`Parte ${d}`:`Partes ${d} a ${e}`;
@@ -123,31 +135,47 @@ pronto(){const t=trab(aberto);if(!t)return ir("inicio");topo("Partes",1);const L
  (b?`<div class="ac gap"><button class="b ${a||L.findIndex(x=>conta(x.ps,"pendente"))==n-1?"p":"s"}" data-a="mais" data-l="${n}">${I.cor}${a?"Continuar o corte":va?"Cortar este lote":"Cortar"}</button></div>`:"")+`</section>`}).join("")+
  `<details class="f gap"><summary>Detalhes do vídeo</summary>${det(t)}</details>`+(conta(t.partes,"pronta")?"":`<button class="b s" data-a="esquecer">Tirar da lista</button>`);
  $("#f").innerHTML=""},
-ajustes(){topo("Ajustes",1);$("#m").innerHTML=`<div class="cx"><label for="r"><h3>Duração máxima de cada parte</h3></label><div class="reg"><input id="r" type="range" min="15" max="59" value="${E.cfg.limite}"><output>${E.cfg.limite} s</output></div><p class="f t">O Instagram aceita até 60 s por Story.</p></div>
+aparar(){topo("Aparar",1);const f=plano.fontes[ap.k],d=f.durMs,t=ms=>{const s=ms/1000;return Math.floor(s/60)+":"+(s%60).toFixed(1).padStart(4,"0").replace(".",",")};
+ $("#m").innerHTML=`<div class="capa" id="qd" style="height:min(44vh,400px)">Carregando…</div><div class="cx gap">${[["i","Começo"],["f","Fim"]].map(([c,r])=>`<label for="a${c}" class="f t">${r}</label><div class="reg"><input id="a${c}" type="range" min="0" max="${d}" step="100" value="${ap[c]}"><output>${t(ap[c])}</output></div><div class="nud"><button class="b s" data-a="nud" data-c="${c}" data-d="-500">− 0,5 s</button><button class="b s" data-a="nud" data-c="${c}" data-d="500">+ 0,5 s</button></div>`).join('<div class="gap"></div>')}</div>
+ <p class="f t gap">O começo pode variar cerca de ${(Math.max(f.info.chave,.1)/2).toFixed(1).replace(".",",")} s, para não perder qualidade. O vídeo original não muda.</p>`;
+ $("#f").innerHTML=`<button class="b p" data-a="aparado">Usar ${mmss(ap.f-ap.i)}</button>`;
+ for(const c of"if"){const r=$("#a"+c);r.oninput=()=>poe(c,+r.value)}pede(ap.i)},
+ajustes(){topo("Ajustes",1);$("#m").innerHTML=`<div class="cx"><label for="r"><h3>Duração máxima de cada parte</h3></label><div class="reg"><input id="r" type="range" min="15" max="59" value="${E.cfg.limite}"><output>${E.cfg.limite} s</output></div><p class="f t">O Instagram aceita até 60 s por Story.</p>${chave(E.cfg.pausa!==false)}</div>
  <div class="cx"><h3>Para postar com a melhor qualidade</h3><ul class="f"><li>No Osmo, grave em pé, em 1080p, 30 fps e cor normal (sem D-Log e sem HLG).</li><li>No Instagram, ligue o envio na qualidade mais alta e desligue a economia de dados.</li><li>Poste no Wi-Fi, sem filtro.</li></ul><p class="f t">O corte não perde qualidade. O Instagram comprime todo vídeo que recebe, e isso nenhum app evita.</p></div>
  <div class="cx"><h3>Ligar o Osmo no celular</h3><ol class="f"><li>Ligue os dois com um cabo USB‑C para USB‑C.</li><li>No Osmo, abra as configurações do sistema e escolha a conexão OTG.</li><li>Aqui, toque em "Abrir do Osmo ou cartão" e procure o Osmo no menu do seletor.</li></ol><p class="f t">Se ele não aparecer, use um leitor de cartão USB‑C.</p></div>
  <div class="cx"><h3>Versão ${esc(E.versao)}</h3><p class="f t" style="margin:4px 0 12px">O app procura versão nova ao abrir.</p>${E.nova?`<button class="b p" data-a="atualizar">Atualizar para ${esc(E.nova)}</button>`:`<button class="b s" data-a="procurar">Procurar atualização</button>`}<details class="f"><summary>Histórico</summary>${HIST.map(h=>`<p><b>${h[0]}</b> ${h[1]}</p>`).join("")}</details></div>`;
- $("#f").innerHTML="";const r=$("#r");r.oninput=()=>{r.nextElementSibling.value=r.value+" s"};r.onchange=()=>{E.cfg.limite=+r.value;App.salvarCfg(JSON.stringify(E.cfg))}}
+ $("#f").innerHTML="";const r=$("#r");r.oninput=()=>{r.nextElementSibling.value=r.value+" s"};r.onchange=()=>{E.cfg.limite=+r.value;salva()}}
 };
-const det=p=>{const i=p.info,d=p.partes.map(x=>x.fim-x.ini),q=[["Formato",i.codec+" · "+i.l+" × "+i.a+(i.fps?" · "+i.fps+" fps":"")],["Taxa de dados",Math.round(p.bytes*8/p.durMs/1000)+" Mbps"],["Cor",i.cor],["Pontos de corte",i.chave?"a cada "+i.chave.toFixed(2).replace(".",",")+" s":"não medido"],["Maior parte",seg(Math.max(...d))],["Menor parte",seg(Math.min(...d))]];return q.map(([a,b])=>`<div class="lin"><span class="t">${a}</span><span>${esc(b)}</span></div>`).join("")};
+const det=p=>p.fontes.map((f,k)=>{const i=f.info,d=p.partes.filter(x=>x.f==k).map(x=>x.fim-x.ini);return(p.fontes.length>1?`<h3 class="gap">${k+1}. ${esc(f.nome)}</h3>`:"")+[["Formato",i.codec+" · "+i.l+" × "+i.a+(i.fps?" · "+i.fps+" fps":"")],["Taxa de dados",Math.round(f.bytes*8/f.durMs/1000)+" Mbps"],["Cor",i.cor],["Pontos de corte",i.chave?"a cada "+i.chave.toFixed(2).replace(".",",")+" s":"não medido"],["Maior parte",seg(Math.max(...d))],["Menor parte",seg(Math.min(...d))]].map(([a,b])=>`<div class="lin"><span class="t">${a}</span><span>${esc(b)}</span></div>`).join("")}).join("");
 function prog(){const c=E.corte;if(tela!="cortando"||!$("#tc"))return;const n=c.total||1;if($("#tc").dataset.n!=n){$("#tc").dataset.n=n;$("#tc").innerHTML=tira(n,()=>"")}
  [...$("#tc").querySelectorAll("i")].forEach((x,k)=>{const j=n-1-k,f=j<c.feitas?1:j==c.feitas?c.fracao:0;x.className=f==1?"on":"";x.firstChild.style.transform=`scaleX(${f})`});
  $("#tp").textContent=c.total?`Parte ${Math.min(c.feitas+1,n)} de ${n}`:"Preparando…"}
+const salva=()=>App.salvarCfg(JSON.stringify(E.cfg));
+const chave=v=>`<button class="sw" role="switch" aria-checked="${v}" data-a="pausa"><span>Cortar na pausa da fala<br><small class="t f">Evita partir uma palavra ao meio</small></span><i></i></button>`;
+let ap=null,tq;
+function refaz(fs){lendo=true;App.replanejar(JSON.stringify({limite:E.cfg.limite,pausa:E.cfg.pausa!==false,fontes:fs||plano.fontes}));const b=$("#f .p");if(tela=="cortar"&&b){b.disabled=true;b.textContent="Calculando…"}}
+function pede(ms){clearTimeout(tq);tq=setTimeout(()=>App.quadro(plano.fontes[ap.k].uri,Math.min(ms,plano.fontes[ap.k].durMs-100)),120)}
+function poe(c,v){const d=plano.fontes[ap.k].durMs,m=Math.min(1000,d);v=c=="i"?Math.max(0,Math.min(v,ap.f-m)):Math.min(d,Math.max(v,ap.i+m));ap[c]=v;const r=$("#a"+c),s=v/1000;r.value=v;r.nextElementSibling.value=Math.floor(s/60)+":"+(s%60).toFixed(1).padStart(4,"0").replace(".",",");$("#f .p").textContent="Usar "+mmss(ap.f-ap.i);pede(v)}
 function des(){V[tela]()}
 function folha(t,x,b,f){$("#folha").innerHTML=`<h3>${t}</h3><p class="t">${x}</p><button class="b p" id="s1">${b}</button><button class="b s" id="s2">Voltar</button>`;$("#fundo").classList.add("v");$("#s1").onclick=()=>{fecha();f()};$("#s2").onclick=fecha}
 const fecha=()=>$("#fundo").classList.remove("v");$("#fundo").onclick=e=>{if(e.target.id=="fundo")fecha()};
 function comeca(id,l){const x=App.cortar(id,l);if(!x)return;le();E.corte={id:x,feitas:0,total:0,fracao:0};ultimoCorte=aberto=x;plano=null;ir("cortando")}
-const A={voltar:()=>UI.voltar(),ajustes:()=>ir("ajustes"),galeria:()=>App.escolher(true),cabo:()=>App.escolher(false),abrir:d=>ir(E.corte.id==d.id?"cortando":"pronto",d.id),ver:()=>App.assistir(plano.uri),
+const A={voltar:()=>UI.voltar(),ajustes:()=>ir("ajustes"),galeria:()=>App.escolher(true),cabo:()=>App.escolher(false),abrir:d=>ir(E.corte.id==d.id?"cortando":"pronto",d.id),ver:d=>App.assistir(plano.fontes[+d.k].uri),
+ pausa:d=>{E.cfg.pausa=E.cfg.pausa===false;salva();const b=$(".sw");b.setAttribute("aria-checked",E.cfg.pausa);if(tela=="cortar")refaz()},
+ sobe:d=>{const f=plano.fontes.slice(),k=+d.k;[f[k-1],f[k]]=[f[k],f[k-1]];refaz(f)},tira:d=>refaz(plano.fontes.filter((_,k)=>k!=d.k)),
+ aparar:d=>{const f=plano.fontes[+d.k];ap={k:+d.k,i:f.ini/1000,f:f.fim?f.fim/1000:f.durMs};ir("aparar")},nud:d=>poe(d.c,ap[d.c]+ +d.d),
+ aparado:()=>{const f=plano.fontes.map((x,k)=>k==ap.k?{...x,ini:Math.round(ap.i*1000),fim:ap.f>=x.durMs-60?0:Math.round(ap.f*1000)}:x);ir("cortar");refaz(f)},
  cortar:d=>comeca("",+d.l),mais:d=>comeca(aberto,+d.l),cancelar:()=>folha("Cancelar o corte?","As partes feitas agora serão apagadas. O vídeo original não muda.","Cancelar o corte",()=>App.cancelar()),
  assistir:d=>App.assistir(d.u),insta:()=>App.instagram(),enviar:d=>App.enviarLote(aberto,+d.l),
  postei:d=>folha("Apagar estas partes da galeria?","Confira antes se os Stories já terminaram de subir. O vídeo original não é apagado.","Apagar as partes",()=>App.apagar(aberto,+d.l)),
  esquecer:()=>{App.esquecer(aberto);le();ir("inicio")},procurar:()=>{pediu=true;aviso("Procurando…");App.procurarVersao()},atualizar:()=>App.atualizar()};
 document.addEventListener("click",e=>{const b=e.target.closest("[data-a]");if(b)A[b.dataset.a](b.dataset)});
-window.UI={voltar(){if($("#fundo").classList.contains("v")){fecha();return true}if(tela=="inicio"||tela=="cortando")return false;plano=null;le();ir("inicio");return true},
+window.UI={voltar(){if($("#fundo").classList.contains("v")){fecha();return true}if(tela=="inicio"||tela=="cortando")return false;if(tela=="aparar"){ir("cortar");return true}plano=null;lendo=false;le();ir("inicio");return true},
 ev(t,d){
  if(t=="lendo"){lendo=true;if(tela=="inicio")des()}
- else if(t=="plano"){lendo=false;const mesmo=tela=="cortar";plano=d;if(mesmo){const y=$("#m").scrollTop;des();$("#m").scrollTop=y}else ir("cortar")}
- else if(t=="erro"){lendo=false;if(tela=="cortar"&&plano){E.cfg.limite=plano.limite;App.salvarCfg(JSON.stringify(E.cfg));des()}else if(tela=="inicio")des();aviso(d.m)}
+ else if(t=="plano"){if(!lendo)return;lendo=false;const mesmo=tela=="cortar";plano=d;if(mesmo){const y=$("#m").scrollTop;des();$("#m").scrollTop=y}else if(tela!="cortando")ir("cortar")}
+ else if(t=="erro"){lendo=false;if(tela=="cortar"&&plano){E.cfg.limite=plano.limite;E.cfg.pausa=plano.pausa;salva();des()}else if(tela=="inicio")des();aviso(d.m)}
+ else if(t=="quadro"){const q=$("#qd");if(q)q.innerHTML=`<img alt="Quadro escolhido" src="${d.img}">`}
  else if(t=="mini"){minis[d.uri]=d.img||"";if(d.img&&(tela=="pronto"||tela=="cortar")){const y=$("#m").scrollTop;des();$("#m").scrollTop=y}}
  else if(t=="corte"){if(d.id){E.corte=d;prog()}else{const era=E.corte.id;le();if(tela=="cortando")ir("pronto",era||ultimoCorte)}}
  else if(t=="estado"){le();if(tela=="pronto"||tela=="inicio"){const y=$("#m").scrollTop;des();$("#m").scrollTop=y}}

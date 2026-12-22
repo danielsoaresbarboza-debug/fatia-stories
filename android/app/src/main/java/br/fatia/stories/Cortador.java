@@ -19,13 +19,16 @@ final class Cortador {
   /** Folga ao buscar um quadro-chave, para o arredondamento do tempo não cair no anterior. */
   private static final long FOLGA_US = 1_000L;
 
+  /** Como a parte termina: em quadro-chave, no fim do arquivo ou no ponto que a pessoa aparou. */
+  static final int MEIO = 0, FINAL = 1, APARADO = 2;
+
   interface Andamento { void em(double fracao) throws Cancelado; }
   static final class Cancelado extends Exception {}
   /** Erro com mensagem pronta para mostrar na tela. */
   static final class Falha extends Exception { Falha(String m) { super(m); } }
 
   static final class Plano {
-    String codec, corInfo; int largura, altura, rotacao; double fps, chaveSeg; long durUs; boolean temAudio;
+    String codec, corInfo; int largura, altura, rotacao; double fps, chaveSeg; long durUs; boolean temAudio; int naPausa;
     final List<long[]> partes = new ArrayList<>();
   }
 
@@ -60,7 +63,7 @@ final class Cortador {
     }
   }
 
-  static Plano planejar(Context c, Uri u, long limiteUs) throws IOException, Falha {
+  static Plano planejar(Context c, Uri u, long limiteUs, long deUs, long ateUs, boolean pausas) throws IOException, Falha {
     try (Fonte f = new Fonte(c, u)) {
       if (f.audioIncompativel) throw new Falha("O som deste vídeo está num formato que não dá para copiar sem converter.");
       MediaFormat vf = f.ex.getTrackFormat(f.video);
@@ -78,23 +81,50 @@ final class Cortador {
       if (p.durUs <= 0) throw new Falha("Não consegui descobrir a duração do vídeo.");
       f.ex.selectTrack(f.video);
       f.ex.seekTo(0, MediaExtractor.SEEK_TO_PREVIOUS_SYNC);
-      long ini = Math.max(0, f.ex.getSampleTime());
-      final long fimVideo = Math.max(p.durUs, ini + 1);
+      final long comeco = Math.max(0, f.ex.getSampleTime());
+      long ini = comeco;
       p.chaveSeg = intervaloChaves(f.ex, ini);
-      while (fimVideo - ini > limiteUs) {
-        long fim = chaveAntes(f.ex, ini, ini + limiteUs);
-        // Sobra final curta demais: esta parte cede um pedaço para a última.
-        if (fimVideo - fim < MIN_FINAL_US) {
-          long alt = chaveAntes(f.ex, ini, fimVideo - MIN_FINAL_US);
-          if (alt > ini) fim = alt;
-        }
-        if (fim <= ini) throw new Falha("Este vídeo tem poucos pontos de corte (quadros-chave) para partes desse tamanho. Aumente a duração das partes.");
-        p.partes.add(new long[]{ini, fim});
-        ini = fim;
+      if (deUs > comeco) {
+        f.ex.seekTo(deUs, MediaExtractor.SEEK_TO_CLOSEST_SYNC);
+        ini = Math.max(comeco, f.ex.getSampleTime());
       }
-      p.partes.add(new long[]{ini, fimVideo});
+      final boolean aparado = ateUs > 0 && ateUs < p.durUs - 50_000;
+      final long fimVideo = Math.max(aparado ? ateUs : p.durUs, ini + 1);
+      if (aparado && fimVideo - ini < 1_000_000) throw new Falha("O trecho escolhido ficou curto demais. Deixe pelo menos 1 segundo.");
+      Pausas ouvido = pausas && f.audio >= 0 ? new Pausas(c, u, f.audio) : null;
+      try {
+        while (fimVideo - ini > limiteUs) {
+          long fim = chaveAntes(f.ex, ini, ini + limiteUs);
+          if (ouvido != null) {
+            long de = Math.max(ini + limiteUs * 6 / 10, ini + limiteUs - 12_000_000L);
+            long q = ouvido.melhor(chavesEntre(f.ex, de, Math.min(ini + limiteUs, fimVideo - MIN_FINAL_US)), de, ini + limiteUs);
+            if (q > ini) { fim = q; p.naPausa++; }
+          }
+          // Sobra final curta demais: esta parte cede um pedaço para a última.
+          if (fimVideo - fim < MIN_FINAL_US) {
+            long alt = chaveAntes(f.ex, ini, fimVideo - MIN_FINAL_US);
+            if (alt > ini) fim = alt;
+          }
+          if (fim <= ini) throw new Falha("Este vídeo tem poucos pontos de corte (quadros-chave) para partes desse tamanho. Aumente a duração das partes.");
+          p.partes.add(new long[]{ini, fim, MEIO});
+          ini = fim;
+        }
+      } finally { if (ouvido != null) ouvido.close(); }
+      p.partes.add(new long[]{ini, fimVideo, aparado ? APARADO : FINAL});
       return p;
     }
+  }
+
+  private static List<Long> chavesEntre(MediaExtractor ex, long de, long ate) {
+    List<Long> l = new ArrayList<>();
+    long t = de;
+    while (l.size() < 200) {
+      ex.seekTo(t, MediaExtractor.SEEK_TO_NEXT_SYNC);
+      long s = ex.getSampleTime();
+      if (s < t || s > ate) break;
+      l.add(s); t = s + 2 * FOLGA_US;
+    }
+    return l;
   }
 
   /** Último quadro-chave em (ini, ate]; devolve ini se não houver. */
@@ -116,8 +146,9 @@ final class Cortador {
   }
 
   /** Copia [ini, fim) para o destino. Devolve o número de quadros gravados. */
-  static int copiar(Context c, Uri u, long ini, long fim, boolean ultima, FileDescriptor destino, Andamento a)
+  static int copiar(Context c, Uri u, long ini, long fim, int modo, FileDescriptor destino, Andamento a)
       throws IOException, Falha, Cancelado {
+    final boolean ultima = modo != MEIO;
     MediaMuxer mux = null; boolean iniciado = false, ok = false;
     try (Fonte v = new Fonte(c, u); Fonte s = v.audio >= 0 ? new Fonte(c, u) : null) {
       MediaFormat vf = v.ex.getTrackFormat(v.video);
@@ -144,12 +175,12 @@ final class Cortador {
         boolean acabou = !fv && v.ex.getSampleTrackIndex() < 0;
         // Se o cabo solta, o extrator só diz "acabou": conferir se chegou mesmo ao fim da parte.
         if (acabou && (!ultima || fim - ini - ultimo > 1_500_000)) throw new Falha("A leitura do vídeo parou no meio. Se ele está no Osmo ou no cartão, confira o cabo e toque em continuar.");
-        if (!fv && (acabou
+        if (!fv && (acabou || (modo == APARADO && quadros > 0 && pv >= fim)
             || (!ultima && quadros > 0 && (v.ex.getSampleFlags() & MediaExtractor.SAMPLE_FLAG_SYNC) != 0 && pv >= fim - FOLGA_US))) {
           fv = true; continue;
         }
         long pa = fa ? Long.MAX_VALUE : s.ex.getSampleTime();
-        if (!fa && (s.ex.getSampleTrackIndex() < 0 || (!ultima && pa >= fim) || (ultima && pa >= fim + 100_000))) { fa = true; continue; }
+        if (!fa && (s.ex.getSampleTrackIndex() < 0 || (!ultima && pa >= fim) || (modo == FINAL && pa >= fim + 100_000) || (modo == APARADO && pa >= fim))) { fa = true; continue; }
         if (!fv && pv <= pa) {
           // Quadros que dependem do trecho anterior (raro, GOP aberto) não têm como abrir a parte.
           if (pv >= ini) { gravar(mux, tv, v.ex, buf, bi, pv - ini); quadros++; ultimo = Math.max(ultimo, pv - ini); }

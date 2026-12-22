@@ -24,6 +24,7 @@ import android.webkit.WebViewClient;
 import android.widget.FrameLayout;
 import java.io.ByteArrayOutputStream;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import org.json.JSONArray;
@@ -34,6 +35,7 @@ public final class MainActivity extends Activity {
   private static final int ESCOLHER = 1;
   private WebView web;
   private boolean aguardando, visivel;       // seletor aberto: não atualizar o app agora
+  private volatile int pedido, quadroPedido;
   private volatile JSONObject atual;         // vídeo escolhido, ainda sem cortar
   private final ExecutorService fila = Executors.newSingleThreadExecutor(), minis = Executors.newSingleThreadExecutor(), rede = Executors.newSingleThreadExecutor();
 
@@ -107,32 +109,66 @@ public final class MainActivity extends Activity {
 
   @Override protected void onActivityResult(int rq, int rs, Intent d) {
     aguardando = false;
-    if (rq != ESCOLHER || rs != RESULT_OK || d == null || d.getData() == null) return;
-    Uri u = d.getData();
-    try { getContentResolver().takePersistableUriPermission(u, Intent.FLAG_GRANT_READ_URI_PERMISSION); } catch (SecurityException ignored) {}
+    if (rq != ESCOLHER || rs != RESULT_OK || d == null) return;
+    ArrayList<Uri> l = new ArrayList<>();
+    if (d.getClipData() != null) for (int i = 0; i < d.getClipData().getItemCount(); i++) l.add(d.getClipData().getItemAt(i).getUri());
+    else if (d.getData() != null) l.add(d.getData());
+    if (l.isEmpty()) return;
+    for (Uri u : l) try { getContentResolver().takePersistableUriPermission(u, Intent.FLAG_GRANT_READ_URI_PERMISSION); } catch (SecurityException ignored) {}
     evento("lendo", null);
-    fila.execute(() -> analisar(u, Dados.cfg(this).optInt("limite", 58)));
+    final int v = ++pedido;
+    fila.execute(() -> {
+      try {
+        ArrayList<JSONObject> fs = new ArrayList<>();
+        for (Uri u : l) fs.add(ficha(u));
+        // Ordem da gravação; o nome desempata.
+        fs.sort(Comparator.comparing((JSONObject o) -> o.optString("data")).thenComparing(o -> o.optString("nome")));
+        JSONObject cfg = Dados.cfg(this);
+        planejar(new JSONArray(fs), cfg.optInt("limite", 58), cfg.optBoolean("pausa", true), v);
+      } catch (JSONException e) { erro("Não consegui ler os vídeos."); }
+    });
   }
 
-  private void analisar(Uri u, int limite) {
+  private JSONObject ficha(Uri u) throws JSONException {
+    String nome = "Vídeo", data = ""; long bytes = 0;
+    try (Cursor q = getContentResolver().query(u, new String[]{OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE}, null, null, null)) {
+      if (q != null && q.moveToFirst()) { if (!q.isNull(0)) nome = q.getString(0); bytes = q.getLong(1); }
+    } catch (RuntimeException ignored) {}
+    try (MediaMetadataRetriever m = new MediaMetadataRetriever()) {
+      m.setDataSource(this, u);
+      String x = m.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DATE);
+      if (x != null) data = x;
+    } catch (Exception ignored) {}
+    return new JSONObject().put("uri", u.toString()).put("nome", nome).put("bytes", bytes).put("data", data).put("ini", 0).put("fim", 0);
+  }
+
+  /** fontes: vídeos na ordem de postar; ini/fim em µs, fim 0 = até o final. */
+  private void planejar(JSONArray fontes, int limite, boolean pausa, int v) {
+    String nome = "";
     try {
-      String nome = "Vídeo"; long bytes = 0;
-      try (Cursor q = getContentResolver().query(u, new String[]{OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE}, null, null, null)) {
-        if (q != null && q.moveToFirst()) { if (!q.isNull(0)) nome = q.getString(0); bytes = q.getLong(1); }
-      } catch (RuntimeException ignored) {}
-      Cortador.Plano p = Cortador.planejar(this, u, limite * 1_000_000L);
-      JSONArray partes = new JSONArray();
-      for (int i = 0; i < p.partes.size(); i++) {
-        long[] x = p.partes.get(i);
-        partes.put(new JSONObject().put("n", i + 1).put("ini", x[0]).put("fim", x[1]).put("lote", i / Dados.LOTE + 1).put("estado", "pendente"));
+      JSONArray partes = new JSONArray(); int n = 0, naPausa = 0; long dur = 0, bytes = 0;
+      for (int k = 0; k < fontes.length(); k++) {
+        if (v != pedido) return;                          // já há um pedido mais novo na fila
+        JSONObject f = fontes.getJSONObject(k); nome = f.optString("nome");
+        Cortador.Plano p = Cortador.planejar(this, Uri.parse(f.getString("uri")), limite * 1_000_000L, f.optLong("ini"), f.optLong("fim"), pausa);
+        f.put("durMs", Math.max(1, p.durUs / 1000)).put("info", new JSONObject().put("codec", p.codec).put("l", p.largura).put("a", p.altura).put("fps", p.fps)
+            .put("cor", p.corInfo).put("chave", p.chaveSeg).put("audio", p.temAudio));
+        long usado = p.partes.get(p.partes.size() - 1)[1] - p.partes.get(0)[0];
+        dur += usado / 1000; bytes += (long) (f.optLong("bytes") * Math.min(1, usado / (double) p.durUs)); naPausa += p.naPausa;
+        for (long[] x : p.partes) {
+          partes.put(new JSONObject().put("n", n + 1).put("f", k).put("ini", x[0]).put("fim", x[1]).put("modo", x[2]).put("lote", n / Dados.LOTE + 1).put("estado", "pendente"));
+          n++;
+        }
       }
+      if (v != pedido) return;
       long agora = System.currentTimeMillis();
-      atual = new JSONObject().put("id", Long.toString(agora)).put("criado", agora).put("uri", u.toString()).put("nome", nome).put("bytes", bytes)
-          .put("durMs", p.durUs / 1000).put("limite", limite).put("partes", partes)
-          .put("info", new JSONObject().put("codec", p.codec).put("l", p.largura).put("a", p.altura).put("fps", p.fps).put("cor", p.corInfo).put("chave", p.chaveSeg).put("audio", p.temAudio));
-      evento("plano", new JSONObject(atual.toString()).put("livre", Dados.livre()));
-    } catch (Cortador.Falha e) { erro(e.getMessage()); }
-    catch (Exception e) { erro("Não consegui ler este vídeo. " + (e.getMessage() == null ? "" : e.getMessage())); }
+      String titulo = fontes.getJSONObject(0).optString("nome") + (fontes.length() > 1 ? " e mais " + (fontes.length() - 1) : "");
+      JSONObject t = new JSONObject().put("id", Long.toString(agora)).put("criado", agora).put("nome", titulo).put("bytes", bytes).put("durMs", dur)
+          .put("limite", limite).put("pausa", pausa).put("naPausa", naPausa).put("fontes", fontes).put("partes", partes);
+      atual = t;
+      evento("plano", new JSONObject(t.toString()).put("livre", Dados.livre()));
+    } catch (Cortador.Falha e) { erro((fontes.length() > 1 ? nome + ": " : "") + e.getMessage()); }
+    catch (Exception e) { erro("Não consegui ler " + (nome.isEmpty() ? "o vídeo" : nome) + ". " + (e.getMessage() == null ? "" : e.getMessage())); }
   }
 
   private String mini(String uri, boolean parte) {
@@ -142,11 +178,14 @@ public final class MainActivity extends Activity {
         m.setDataSource(this, Uri.parse(uri));
         b = m.getScaledFrameAtTime(0, MediaMetadataRetriever.OPTION_CLOSEST_SYNC, parte ? 320 : 640, parte ? 320 : 640);
       }
-      if (b == null) return "";
-      ByteArrayOutputStream o = new ByteArrayOutputStream();
-      b.compress(Bitmap.CompressFormat.JPEG, 78, o);
-      return "data:image/jpeg;base64," + Base64.encodeToString(o.toByteArray(), Base64.NO_WRAP);
+      return b == null ? "" : jpeg(b);
     } catch (Exception e) { return ""; }
+  }
+
+  private static String jpeg(Bitmap b) {
+    ByteArrayOutputStream o = new ByteArrayOutputStream();
+    b.compress(Bitmap.CompressFormat.JPEG, 78, o);
+    return "data:image/jpeg;base64," + Base64.encodeToString(o.toByteArray(), Base64.NO_WRAP);
   }
 
   private ArrayList<Uri> prontas(String id, int lote) {
@@ -172,15 +211,31 @@ public final class MainActivity extends Activity {
     @JavascriptInterface public void escolher(boolean galeria) {
       runOnUiThread(() -> {
         Intent i;
-        if (galeria && Build.VERSION.SDK_INT >= 33) i = new Intent(MediaStore.ACTION_PICK_IMAGES).setType("video/*");
-        else i = new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("video/*");
+        if (galeria && Build.VERSION.SDK_INT >= 33) i = new Intent(MediaStore.ACTION_PICK_IMAGES).setType("video/*").putExtra(MediaStore.EXTRA_PICK_IMAGES_MAX, Math.min(30, MediaStore.getPickImagesMaxLimit()));
+        else i = new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("video/*").putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
         try { aguardando = true; startActivityForResult(i, ESCOLHER); }
         catch (ActivityNotFoundException e) { aguardando = false; erro("Este celular não abriu o seletor de vídeos."); }
       });
     }
-    @JavascriptInterface public void replanejar(int limite) {
-      JSONObject a = atual;
-      if (a != null) fila.execute(() -> analisar(Uri.parse(a.optString("uri")), limite));
+    /** j = {limite, pausa, fontes}: a mesma lista do plano, reordenada, reduzida ou aparada. */
+    @JavascriptInterface public void replanejar(String j) {
+      final int v = ++pedido;
+      try {
+        JSONObject o = new JSONObject(j);
+        fila.execute(() -> planejar(o.optJSONArray("fontes"), o.optInt("limite", 58), o.optBoolean("pausa", true), v));
+      } catch (JSONException e) { erro("Não consegui refazer o plano."); }
+    }
+    /** Quadro no instante pedido, para escolher onde aparar. */
+    @JavascriptInterface public void quadro(String uri, int ms) {
+      final int v = ++quadroPedido;
+      minis.execute(() -> {
+        if (v != quadroPedido) return;
+        try (MediaMetadataRetriever m = new MediaMetadataRetriever()) {
+          m.setDataSource(MainActivity.this, Uri.parse(uri));
+          Bitmap b = m.getScaledFrameAtTime(ms * 1000L, MediaMetadataRetriever.OPTION_CLOSEST, 640, 640);
+          if (b != null) evento("quadro", new JSONObject().put("ms", ms).put("img", jpeg(b)));
+        } catch (Exception ignored) {}
+      });
     }
     /** id vazio = o vídeo recém-escolhido. Devolve o id do trabalho. */
     @JavascriptInterface public String cortar(String id, int lote) {

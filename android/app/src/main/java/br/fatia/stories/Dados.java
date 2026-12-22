@@ -28,9 +28,21 @@ final class Dados {
   static JSONObject cfg(Context c) {
     try { return new JSONObject(sp(c).getString("cfg", "{\"limite\":58}")); } catch (JSONException e) { return new JSONObject(); }
   }
+  /** Trabalhos da 0.1.0 tinham um vídeo só, com os dados soltos no próprio trabalho. */
+  private static JSONArray migrar(JSONArray l) throws JSONException {
+    for (int i = 0; i < l.length(); i++) {
+      JSONObject t = l.getJSONObject(i);
+      if (t.has("fontes")) continue;
+      JSONArray p = t.getJSONArray("partes");
+      for (int k = 0; k < p.length(); k++) p.getJSONObject(k).put("f", 0).put("modo", k == p.length() - 1 ? Cortador.FINAL : Cortador.MEIO);
+      t.put("fontes", new JSONArray().put(new JSONObject().put("uri", t.opt("uri")).put("nome", t.opt("nome")).put("bytes", t.opt("bytes"))
+          .put("durMs", t.opt("durMs")).put("info", t.opt("info")).put("ini", 0).put("fim", 0)));
+    }
+    return l;
+  }
   static JSONArray trabalhos(Context c) {
     synchronized (TRAVA) {
-      try { return new JSONArray(sp(c).getString("trabalhos", "[]")); } catch (JSONException e) { return new JSONArray(); }
+      try { return migrar(new JSONArray(sp(c).getString("trabalhos", "[]"))); } catch (JSONException e) { return new JSONArray(); }
     }
   }
   static JSONObject trabalho(Context c, String id) {
