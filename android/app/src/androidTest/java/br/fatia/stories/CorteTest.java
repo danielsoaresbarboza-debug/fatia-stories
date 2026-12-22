@@ -68,6 +68,7 @@ public class CorteTest {
     CorteService.cancelar = false;
     JSONArray p = Dados.trabalho(c, "canc").getJSONArray("partes");
     for (int i = 0; i < p.length(); i++) assertEquals("pendente", p.getJSONObject(i).getString("estado"));
+    try (android.database.Cursor q = c.getContentResolver().query(android.provider.MediaStore.Video.Media.EXTERNAL_CONTENT_URI, null, "_display_name LIKE ?", new String[]{"Story_" + new java.text.SimpleDateFormat("ddMM_HHmmss", java.util.Locale.ROOT).format(new java.util.Date(1_400_000_000_000L)) + "%"}, null)) { assertEquals(0, q.getCount()); }
     assertNull(Dados.sp(c).getString("pendente", null));
   }
 

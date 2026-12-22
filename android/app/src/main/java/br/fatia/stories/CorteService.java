@@ -80,7 +80,6 @@ public final class CorteService extends Service {
   }
 
   static void executar(Context c, String id, int lote, Runnable andou) {
-    Uri atual = null;
     List<Integer> novas = new ArrayList<>();
     try {
       JSONObject t = Dados.trabalho(c, id);
@@ -106,7 +105,7 @@ public final class CorteService extends Service {
         long espera = 1100 - (SystemClock.elapsedRealtime() - anterior);
         if (anterior != 0 && espera > 0) SystemClock.sleep(espera);
         anterior = SystemClock.elapsedRealtime();
-        atual = Dados.criarParte(c, n, p.length(), t.getLong("criado"));
+        final Uri atual = Dados.criarParte(c, n, p.length(), t.getLong("criado"));
         long[] visto = {0};
         int quadros;
         try (ParcelFileDescriptor d = c.getContentResolver().openFileDescriptor(atual, "rw")) {
@@ -122,7 +121,7 @@ public final class CorteService extends Service {
         long bytes;
         try (ParcelFileDescriptor d = c.getContentResolver().openFileDescriptor(atual, "r")) { bytes = d == null ? 0 : d.getStatSize(); }
         Dados.publicar(c, atual);
-        final String u = atual.toString(); atual = null;
+        final String u = atual.toString();
         Dados.mudar(c, id, x -> x.getJSONArray("partes").getJSONObject(n - 1)
             .put("estado", "pronta").put("uri", u).put("bytes", bytes).put("quadros", quadros));
         novas.add(n);
@@ -130,7 +129,7 @@ public final class CorteService extends Service {
         andou.run();
       }
     } catch (Cortador.Cancelado e) {
-      if (atual != null) Dados.apagar(c, atual.toString());
+      Dados.limparPendente(c);
       Dados.mudar(c, id, x -> {
         for (int n : novas) {
           JSONObject o = x.getJSONArray("partes").getJSONObject(n - 1);
@@ -138,7 +137,7 @@ public final class CorteService extends Service {
         }
       });
     } catch (Exception e) {
-      if (atual != null) Dados.apagar(c, atual.toString());
+      Dados.limparPendente(c);
       String m = e instanceof Cortador.Falha ? e.getMessage() : "O corte parou: " + (e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage());
       Dados.mudar(c, id, x -> x.put("erro", m));
     }
