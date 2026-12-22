@@ -16,7 +16,8 @@ for nome,(ts,lim) in CASOS.items():
     durs = [float(info(p)["format"]["duration"]) for p in ps]
     ok = {"tem partes": len(ps) > 1, "limite": all(d <= lim + .1 for d in durs)}
     for t in "va":
-        A = [x["data_hash"] for x in pk(o,t)]; B = [x["data_hash"] for p in ps for x in pk(p,t)]
+        # pts < 0 = bloco de preparação do codificador de som, anterior ao início do vídeo: o tocador já o descarta.
+        A = [x["data_hash"] for x in pk(o,t) if float(x["pts_time"]) >= 0]; B = [x["data_hash"] for p in ps for x in pk(p,t)]
         ok[f"{t}: {len(B)}/{len(A)} iguais"] = A == B
         if A != B: print("  primeira diferença", next((i for i,(x,y) in enumerate(zip(A,B)) if x!=y), "tamanho"))
     for p in ps:
