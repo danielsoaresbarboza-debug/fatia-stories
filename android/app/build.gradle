@@ -1,0 +1,27 @@
+plugins { id 'com.android.application' }
+android {
+  namespace 'br.fatia.stories'
+  compileSdk 35
+  defaultConfig {
+    applicationId 'br.fatia.stories'
+    minSdk 29
+    targetSdk 35
+    versionCode Integer.parseInt(System.getenv('VCODE') ?: '1')
+    versionName System.getenv('VNAME') ?: '0.1.0'
+    testInstrumentationRunner 'androidx.test.runner.AndroidJUnitRunner'
+  }
+  signingConfigs {
+    rel { storeFile file('fatia.jks'); storePassword 'fatia-chave-1'; keyAlias 'fatia'; keyPassword 'fatia-chave-1' }
+  }
+  buildTypes {
+    debug { signingConfig signingConfigs.rel }
+    release { minifyEnabled false; signingConfig signingConfigs.rel }
+  }
+  compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
+  androidResources { noCompress 'mp4' }
+  lint { checkReleaseBuilds false }
+}
+dependencies {
+  androidTestImplementation 'androidx.test:runner:1.6.2'
+  androidTestImplementation 'androidx.test.ext:junit:1.2.1'
+}

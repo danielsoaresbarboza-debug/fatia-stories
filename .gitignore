@@ -1,0 +1,4 @@
+.gradle/
+build/
+local.properties
+android/app/src/androidTest/assets/
